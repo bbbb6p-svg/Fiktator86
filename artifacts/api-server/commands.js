@@ -224,7 +224,8 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
    .منشن | .ارفعني | .اضافه-مطور
    .اخرج | .رستارت | .تنصيب
    .حذف_بوت | .الجروبات
-   .broadcast | .بث (للمطور فقط)
+   .broadcast | .بث | .ban | .طرد | .unban | .رفع_حظر
+   (هذه الأوامر للمطور سلطان حصراً)
 
 4️⃣ الترفيه، الألعاب والنسب التفاعلية
    .يومي | .اسبوعي | .شهري | .بروفايل
@@ -602,6 +603,74 @@ ${list}
     await reply("⚠️ تم استلام أمر الإيقاف.\n\n🛡️ المالك الرسمي والمطور: سلطان\nيتم إيقاف البوت الآن...");
     setTimeout(() => process.exit(0), 2000);
     return;
+  }
+
+  // .ban - طرد عضو من المجموعة
+  if (cmd === ".ban" || cmd === ".طرد") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
+
+    const targetJid = msg.message?.extendedTextMessage?.contextInfo?.participant;
+    if (!targetJid) return reply(`📋 طريقة الاستخدام:
+━━━━━━━━━━━━━━━━
+رُد على رسالة العضو واكتب:
+.ban
+
+أو اكتب الأمر مع المنشن:
+.ban @رقم_العضو
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+
+    if (isOwner(targetJid)) return reply("🚫 لا يمكن طرد المطور سلطان!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+
+    try {
+      await client.groupParticipantsUpdate(chatId, [targetJid], "remove");
+      return reply(`🔨 تم تنفيذ أمر الطرد بنجاح!
+━━━━━━━━━━━━━━━━
+👤 العضو المطرود: @${targetJid.split("@")[0]}
+⚖️ القرار: طرد نهائي من المجموعة
+🛡️ المنفّذ: بوت سلطان
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`, { mentions: [targetJid] });
+    } catch {
+      return reply(`❌ فشل طرد العضو!
+━━━━━━━━━━━━━━━━
+تأكد من أن البوت مشرف في المجموعة
+🛡️ بوت سلطان`);
+    }
+  }
+
+  // .unban - إعادة عضو للمجموعة
+  if (cmd === ".unban" || cmd === ".رفع_حظر") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
+
+    const rawArg = args.replace(/[@+\s]/g, "").trim();
+    if (!rawArg) return reply(`📋 طريقة الاستخدام:
+━━━━━━━━━━━━━━━━
+.unban [رقم الهاتف]
+
+مثال:
+.unban 966501234567
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+
+    const targetJid = `${rawArg}@s.whatsapp.net`;
+    try {
+      await client.groupParticipantsUpdate(chatId, [targetJid], "add");
+      return reply(`✅ تم رفع الحظر وإعادة العضو بنجاح!
+━━━━━━━━━━━━━━━━
+👤 العضو: @${rawArg}
+🎉 تمت إعادته للمجموعة
+🛡️ المنفّذ: بوت سلطان
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`, { mentions: [targetJid] });
+    } catch {
+      return reply(`❌ فشل رفع الحظر!
+━━━━━━━━━━━━━━━━
+تأكد من صحة الرقم وأن البوت مشرف
+🛡️ بوت سلطان`);
+    }
   }
 
   // .broadcast - إرسال رسالة جماعية لجميع المجموعات
