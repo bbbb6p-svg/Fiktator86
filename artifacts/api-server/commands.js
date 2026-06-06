@@ -15,10 +15,29 @@ const economy = {};
 const marriages = {};
 const botStartTime = Date.now();
 
+// نظام التحذيرات — { groupId: { memberJid: count } }
+const warnings = {};
+
 // ─── مساعدات ───────────────────────────────────────
 
 function isOwner(jid) {
   return jid === OWNER_JID || jid?.split("@")[0] === OWNER_NUMBER;
+}
+
+function getWarnings(groupId, memberJid) {
+  if (!warnings[groupId]) warnings[groupId] = {};
+  if (!warnings[groupId][memberJid]) warnings[groupId][memberJid] = 0;
+  return warnings[groupId][memberJid];
+}
+
+function addWarning(groupId, memberJid) {
+  if (!warnings[groupId]) warnings[groupId] = {};
+  warnings[groupId][memberJid] = (warnings[groupId][memberJid] || 0) + 1;
+  return warnings[groupId][memberJid];
+}
+
+function resetWarnings(groupId, memberJid) {
+  if (warnings[groupId]) warnings[groupId][memberJid] = 0;
 }
 
 function getEconomy(jid) {
@@ -224,7 +243,8 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
    .منشن | .ارفعني | .اضافه-مطور
    .اخرج | .رستارت | .تنصيب
    .حذف_بوت | .الجروبات
-   .broadcast | .بث | .ban | .طرد | .unban | .رفع_حظر | .مسح
+   .broadcast | .بث | .ban | .طرد | .unban | .رفع_حظر
+   .مسح | .تحذير | .تحذيرات | .مسح_تحذير
    (هذه الأوامر للمطور سلطان حصراً)
 
 4️⃣ الترفيه، الألعاب والنسب التفاعلية
@@ -711,6 +731,120 @@ ${list}
 تأكد من أن البوت مشرف في المجموعة
 🛡️ بوت سلطان`);
     }
+  }
+
+  // .تحذير - إرسال تحذير لعضو مع حظر تلقائي عند الثالث
+  if (cmd === ".تحذير" || cmd === ".warn") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
+
+    const targetJid = msg.message?.extendedTextMessage?.contextInfo?.participant;
+    if (!targetJid) return reply(`📋 طريقة الاستخدام:
+━━━━━━━━━━━━━━━━
+رُد على رسالة العضو واكتب:
+.تحذير
+
+أو مع سبب:
+.تحذير [السبب]
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+
+    if (isOwner(targetJid)) return reply("🚫 لا يمكن تحذير المطور سلطان!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+
+    const reason = args || "مخالفة قوانين المجموعة";
+    const count = addWarning(chatId, targetJid);
+    const MAX_WARNS = 3;
+    const remaining = MAX_WARNS - count;
+    const stars = "⭐".repeat(count) + "☆".repeat(MAX_WARNS - count);
+
+    if (count >= MAX_WARNS) {
+      resetWarnings(chatId, targetJid);
+      try {
+        await client.groupParticipantsUpdate(chatId, [targetJid], "remove");
+      } catch (_) {}
+      return await client.sendMessage(chatId, {
+        text: `⛔ تم تنفيذ الحظر التلقائي!
+━━━━━━━━━━━━━━━━
+👤 العضو: @${targetJid.split("@")[0]}
+📊 التحذيرات: ${stars}
+⚠️ السبب: ${reason}
+━━━━━━━━━━━━━━━━
+🔨 وصل العضو للحد الأقصى (${MAX_WARNS}/${MAX_WARNS}) وتم طرده تلقائياً
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`,
+        mentions: [targetJid],
+      }, { quoted: msg });
+    }
+
+    return await client.sendMessage(chatId, {
+      text: `⚠️ تحذير رسمي من إدارة سلطان!
+━━━━━━━━━━━━━━━━
+👤 العضو: @${targetJid.split("@")[0]}
+📊 التحذيرات: ${stars} (${count}/${MAX_WARNS})
+⚠️ السبب: ${reason}
+${remaining === 1
+  ? "🔴 تحذير أخير! التحذير القادم يؤدي للطرد الفوري!"
+  : `🟡 تبقّى ${remaining} تحذير قبل الحظر التلقائي`}
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`,
+      mentions: [targetJid],
+    }, { quoted: msg });
+  }
+
+  // .تحذيرات - عرض تحذيرات الأعضاء في المجموعة
+  if (cmd === ".تحذيرات" || cmd === ".warns") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
+
+    const groupWarns = warnings[chatId] || {};
+    const activeWarns = Object.entries(groupWarns).filter(([, c]) => c > 0);
+
+    if (!activeWarns.length) return reply(`✅ لا يوجد أي تحذيرات في هذه المجموعة حالياً
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+
+    const MAX_WARNS = 3;
+    const list = activeWarns
+      .map(([jid, count]) => {
+        const stars = "⭐".repeat(count) + "☆".repeat(MAX_WARNS - count);
+        return `👤 @${jid.split("@")[0]} — ${stars} (${count}/${MAX_WARNS})`;
+      })
+      .join("\n");
+
+    return await client.sendMessage(chatId, {
+      text: `📋 سجل التحذيرات - بوت سلطان:
+━━━━━━━━━━━━━━━━
+${list}
+━━━━━━━━━━━━━━━━
+إجمالي المحذَّرين: ${activeWarns.length} عضو
+🛡️ المالك الرسمي والمطور: سلطان`,
+      mentions: activeWarns.map(([jid]) => jid),
+    }, { quoted: msg });
+  }
+
+  // .مسح_تحذير - إعادة تعيين تحذيرات عضو
+  if (cmd === ".مسح_تحذير" || cmd === ".resetwarn") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
+
+    const targetJid = msg.message?.extendedTextMessage?.contextInfo?.participant;
+    if (!targetJid) return reply(`📋 طريقة الاستخدام:
+━━━━━━━━━━━━━━━━
+رُد على رسالة العضو واكتب:
+.مسح_تحذير
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+
+    const before = getWarnings(chatId, targetJid);
+    resetWarnings(chatId, targetJid);
+
+    return reply(`✅ تم مسح تحذيرات العضو!
+━━━━━━━━━━━━━━━━
+👤 العضو: @${targetJid.split("@")[0]}
+🗑️ التحذيرات المحذوفة: ${before}
+📊 الرصيد الحالي: ☆☆☆ (0/3)
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`, { mentions: [targetJid] });
   }
 
   // .broadcast - إرسال رسالة جماعية لجميع المجموعات
