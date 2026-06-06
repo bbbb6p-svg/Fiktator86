@@ -217,7 +217,20 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
 
   // ─── مساعد الإرسال ───────────────────────────────
   const reply = async (text, opts = {}) => {
-    await client.sendMessage(chatId, { text, ...opts }, { quoted: msg });
+    try {
+      // تأكد من وجود participant في مفتاح الرسالة للمجموعات
+      const quotedMsg = isGroup
+        ? { ...msg, key: { ...msg.key, participant: msg.key.participant || senderNumber } }
+        : msg;
+      await client.sendMessage(chatId, { text, ...opts }, { quoted: quotedMsg });
+    } catch (e1) {
+      try {
+        // fallback: أرسل بدون اقتباس
+        await client.sendMessage(chatId, { text, ...opts });
+      } catch (e2) {
+        console.error("❌ فشل الإرسال:", e2?.message || e2);
+      }
+    }
   };
 
   // ─── كشف الروابط التلقائي (Antilink) ────────────
@@ -302,6 +315,7 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
    .broadcast | .بث | .ban | .طرد | .unban | .رفع_حظر
    .مسح | .تحذير | .تحذيرات | .مسح_تحذير | .antilink
    .قفل | .فتح | .تغيير_اسم | .تغيير_وصف
+   .رابط | .رابط_جديد
    (هذه الأوامر للمطور سلطان حصراً)
 
 4️⃣ الترفيه، الألعاب والنسب التفاعلية
@@ -859,6 +873,43 @@ ${list}
 🛡️ المالك الرسمي والمطور: سلطان`);
     } catch {
       return reply(`❌ فشل تغيير وصف المجموعة!\n\nتأكد من أن البوت مشرف في المجموعة\n\n🛡️ بوت سلطان`);
+    }
+  }
+
+  // .رابط - توليد رابط دعوة جديد للمجموعة
+  if (cmd === ".رابط" || cmd === ".invite") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
+    try {
+      const code = await client.groupInviteCode(chatId);
+      return reply(`🔗 رابط دعوة المجموعة:
+━━━━━━━━━━━━━━━━
+https://chat.whatsapp.com/${code}
+━━━━━━━━━━━━━━━━
+⚠️ لإلغاء هذا الرابط وتوليد رابط جديد أرسل:
+.رابط_جديد
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+    } catch {
+      return reply("❌ فشل جلب رابط المجموعة!\n\nتأكد من أن البوت مشرف في المجموعة\n\n🛡️ بوت سلطان");
+    }
+  }
+
+  // .رابط_جديد - إعادة تعيين رابط الدعوة
+  if (cmd === ".رابط_جديد" || cmd === ".reset_invite") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
+    try {
+      const code = await client.groupRevokeInvite(chatId);
+      return reply(`✅ تم إنشاء رابط دعوة جديد بنجاح!
+━━━━━━━━━━━━━━━━
+🔗 الرابط الجديد:
+https://chat.whatsapp.com/${code}
+━━━━━━━━━━━━━━━━
+⚠️ الرابط القديم لم يعد يعمل
+🛡️ المالك الرسمي والمطور: سلطان`);
+    } catch {
+      return reply("❌ فشل إعادة تعيين رابط المجموعة!\n\nتأكد من أن البوت مشرف في المجموعة\n\n🛡️ بوت سلطان");
     }
   }
 
