@@ -212,8 +212,20 @@ const personalityCommands = {
 
 async function handleBotCommands(client, msg, messageText, senderNumber, isGroup) {
   const chatId = msg.key.remoteJid;
-  const cmd = messageText.split(" ")[0].toLowerCase();
-  const args = messageText.slice(cmd.length).trim();
+
+  // تطبيع النص: إزالة أي أحرف Unicode غير مرئية تبقّت + مسافات زائدة
+  const cleanText = messageText
+    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF\u00AD\u2060]/g, "")
+    .trim();
+
+  const cmd = cleanText.split(" ")[0].toLowerCase();
+  const args = cleanText.slice(cmd.length).trim();
+
+  // سجل تشخيصي لكل أمر يبدأ بنقطة
+  if (cmd.startsWith(".")) {
+    const codes = [...cmd.slice(0, 8)].map((c) => c.charCodeAt(0).toString(16).toUpperCase()).join(",");
+    console.log(`🛠️ أمر مُستلم: "${cmd}" | codes=[${codes}] | chatId=${chatId?.slice(0, 20)}`);
+  }
 
   // ─── مساعد الإرسال ───────────────────────────────
   const reply = async (text, opts = {}) => {

@@ -150,10 +150,17 @@ async function startBot() {
         ? (msg.key.participant || msg.key.remoteJid)
         : msg.key.remoteJid;
 
-      const messageText = extractMessageText(msg);
+      let messageText = extractMessageText(msg);
       if (!messageText) continue;
 
-      console.log(`📨 [${isGroup ? "مجموعة" : "خاص"}] ${senderNumber?.split("@")[0]}: ${messageText}`);
+      // إزالة أحرف Unicode غير المرئية التي تضيفها لوحات مفاتيح العربية
+      // مثل: RLM (U+200F), LRM (U+200E), ZWS (U+200B), BOM (U+FEFF), وغيرها
+      messageText = messageText.replace(/^[\u200B-\u200F\u202A-\u202E\uFEFF\u00AD\u2060]+/, "").trim();
+      if (!messageText) continue;
+
+      // سجل تشخيصي يُظهر رموز الأحرف الأولى للكشف عن أحرف مخفية
+      const firstCodes = [...messageText.slice(0, 6)].map((c) => `U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}`).join(" ");
+      console.log(`📨 [${isGroup ? "مجموعة" : "خاص"}] ${senderNumber?.split("@")[0]}: ${messageText}  →  [${firstCodes}]`);
 
       try {
         await handleBotCommands(client, msg, messageText, senderNumber, isGroup);
