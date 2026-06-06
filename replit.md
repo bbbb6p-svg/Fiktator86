@@ -1,45 +1,55 @@
-# [Project name]
+# بوت سلطان الشامل
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+بوت واتساب متكامل ومتعدد الأوامر، مبني بمكتبة Baileys، مخصص حصرياً للمطور سلطان.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `node artifacts/api-server/index.js` — تشغيل البوت مباشرة
+- امسح رمز QR الظاهر في الطرفية لربط الجهاز
+- بيانات الجلسة تُحفظ في: `artifacts/api-server/auth_info_baileys/`
+- لإعادة الربط: احذف مجلد `auth_info_baileys` وأعد التشغيل
 
 ## Stack
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- Node.js 24 (CommonJS)
+- @whiskeysockets/baileys — مكتبة واتساب
+- @hapi/boom — معالجة الأخطاء
+- qrcode-terminal — عرض QR في الطرفية
+- pino — تسجيل الأحداث
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/api-server/index.js` — نقطة الدخول: إدارة الاتصال وQR والأحداث
+- `artifacts/api-server/commands.js` — جميع الأوامر (80+ أمر عربي)
+- `artifacts/api-server/package.json` — التبعيات وسكريبت التشغيل
+- `artifacts/api-server/auth_info_baileys/` — بيانات جلسة واتساب (تُنشأ تلقائياً)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- البوت يعمل بنمط CommonJS (require) لتوافق baileys الكامل
+- خادم HTTP بسيط يعمل على المنفذ 8080 بجانب البوت لإبقاء المنفذ مفتوحاً
+- الاقتصاد (نقاط، زواج، سرقة) يُخزَّن في الذاكرة فقط — يُصفَّر عند الإعادة
+- `makeInMemoryStore` تمت إزالتها من Baileys الجديد — لا تستخدمها
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- قائمة أوامر شاملة (.اوامر) مقسمة إلى 7 أقسام
+- نظام اقتصاد نصي: تسجيل، يومي، أسبوعي، شهري، سرقة
+- أدوات أرقام: فك، قص، مميز، فحص (onWhatsApp)
+- صفات عشوائية لأعضاء المجموعة (80+ صفة)
+- قسم ديني: أذكار، استغفار، آيات قرآنية
+- إدارة مجموعات: منشن الكل، ترقية، مغادرة
+- تحويل وسائط: لصورة، لفيديو، لجيف، فضح
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- جميع النصوص والردود بالعربية الكاملة
+- العلامة التجارية الحصرية: سلطان
+- كل إشارة للحقوق تظهر: 🛡️ المالك الرسمي والمطور: سلطان
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
-
-## Pointers
-
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- لا تستخدم `makeInMemoryStore` — تمت إزالتها من baileys الحديث
+- تثبيت baileys يتم عبر npm مباشرة (وليس pnpm) بسبب جدار الحماية
+- بعد تسجيل الخروج يجب حذف `auth_info_baileys` قبل إعادة التشغيل
+- البوت يتجاهل رسائله الخاصة (fromMe) تلقائياً
