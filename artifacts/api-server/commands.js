@@ -6,12 +6,20 @@ const path = require("path");
 //              المطور الحصري: سلطان
 // ══════════════════════════════════════════════════
 
+// رقم المطور والمالك الحصري
+const OWNER_JID = "967737116116@s.whatsapp.net";
+const OWNER_NUMBER = "967737116116";
+
 // قاعدة بيانات الاقتصاد المحلية (تُخزَّن في الذاكرة)
 const economy = {};
 const marriages = {};
 const botStartTime = Date.now();
 
 // ─── مساعدات ───────────────────────────────────────
+
+function isOwner(jid) {
+  return jid === OWNER_JID || jid?.split("@")[0] === OWNER_NUMBER;
+}
 
 function getEconomy(jid) {
   if (!economy[jid]) {
@@ -553,6 +561,7 @@ ${results.notFound.slice(0, 10).map((n) => `  ✘ ${n}`).join("\n")}${results.no
 
   // .اخرج
   if (cmd === ".اخرج") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
     if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
     await reply("👋 وداعاً! تم طلب مغادرة المجموعة.\n\n🛡️ بوت سلطان");
     await client.groupLeave(chatId);
@@ -561,6 +570,7 @@ ${results.notFound.slice(0, 10).map((n) => `  ✘ ${n}`).join("\n")}${results.no
 
   // .رستارت
   if (cmd === ".رستارت") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
     await reply("🔄 جاري إعادة تشغيل بوت سلطان...\n\n🛡️ بوت سلطان");
     setTimeout(() => process.exit(0), 1000);
     return;
@@ -568,6 +578,7 @@ ${results.notFound.slice(0, 10).map((n) => `  ✘ ${n}`).join("\n")}${results.no
 
   // .الجروبات
   if (cmd === ".الجروبات") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
     try {
       const chats = await client.groupFetchAllParticipating();
       const groups = Object.values(chats);
@@ -586,6 +597,7 @@ ${list}
 
   // .حذف_بوت
   if (cmd === ".حذف_بوت") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
     await reply("⚠️ تم استلام أمر الإيقاف.\n\n🛡️ المالك الرسمي والمطور: سلطان\nيتم إيقاف البوت الآن...");
     setTimeout(() => process.exit(0), 2000);
     return;
@@ -980,6 +992,7 @@ ${funResponse}
 
   // .احصائيات_البوتات
   if (cmd === ".احصائيات_البوتات") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
     const totalUsers = Object.keys(economy).length;
     const registeredUsers = Object.values(economy).filter((u) => u.registered).length;
     const totalMarriages = Object.keys(marriages).length / 2;
