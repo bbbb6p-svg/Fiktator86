@@ -210,38 +210,33 @@ const personalityCommands = {
 //            الدالة الرئيسية: معالجة الأوامر
 // ═══════════════════════════════════════════════════
 
-async function handleBotCommands(client, msg, messageText, senderNumber, isGroup) {
+async function handleBotCommands(client, msg, messageText, senderNumber, isGroup, sendText) {
   const chatId = msg.key.remoteJid;
 
-  // تطبيع النص: إزالة أي أحرف Unicode غير مرئية تبقّت + مسافات زائدة
+  // تطبيع النص: إزالة أي أحرف Unicode غير مرئية + مسافات زائدة
   const cleanText = messageText
-    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF\u00AD\u2060]/g, "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF\u00AD\u2060\u180E]/g, "")
     .trim();
 
   const cmd = cleanText.split(" ")[0].toLowerCase();
   const args = cleanText.slice(cmd.length).trim();
 
-  // سجل تشخيصي لكل أمر يبدأ بنقطة
-  if (cmd.startsWith(".")) {
-    const codes = [...cmd.slice(0, 8)].map((c) => c.charCodeAt(0).toString(16).toUpperCase()).join(",");
-    console.log(`🛠️ أمر مُستلم: "${cmd}" | codes=[${codes}] | chatId=${chatId?.slice(0, 20)}`);
-  }
+  // سجل تشخيصي
+  const codes = [...cmd.slice(0, 8)].map((c) => c.charCodeAt(0).toString(16).toUpperCase()).join(",");
+  console.log(`🛠️ cmd="${cmd}" codes=[${codes}] args="${args.slice(0,30)}"`);
 
-  // ─── مساعد الإرسال ───────────────────────────────
+  // ─── مساعد الإرسال — يستخدم sendText المركزية ────
   const reply = async (text, opts = {}) => {
-    try {
-      // تأكد من وجود participant في مفتاح الرسالة للمجموعات
-      const quotedMsg = isGroup
-        ? { ...msg, key: { ...msg.key, participant: msg.key.participant || senderNumber } }
-        : msg;
-      await client.sendMessage(chatId, { text, ...opts }, { quoted: quotedMsg });
-    } catch (e1) {
+    if (opts.mentions) {
+      // للرسائل مع mentions نستخدم sendMessage مباشرة
       try {
-        // fallback: أرسل بدون اقتباس
         await client.sendMessage(chatId, { text, ...opts });
-      } catch (e2) {
-        console.error("❌ فشل الإرسال:", e2?.message || e2);
+      } catch (e) {
+        console.error("❌ فشل reply مع mentions:", e?.message);
       }
+    } else {
+      // رد عادي عبر sendText المركزية
+      await sendText(client, chatId, text, msg);
     }
   };
 
