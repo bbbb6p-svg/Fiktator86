@@ -224,6 +224,7 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
    .منشن | .ارفعني | .اضافه-مطور
    .اخرج | .رستارت | .تنصيب
    .حذف_بوت | .الجروبات
+   .broadcast | .بث (للمطور فقط)
 
 4️⃣ الترفيه، الألعاب والنسب التفاعلية
    .يومي | .اسبوعي | .شهري | .بروفايل
@@ -601,6 +602,59 @@ ${list}
     await reply("⚠️ تم استلام أمر الإيقاف.\n\n🛡️ المالك الرسمي والمطور: سلطان\nيتم إيقاف البوت الآن...");
     setTimeout(() => process.exit(0), 2000);
     return;
+  }
+
+  // .broadcast - إرسال رسالة جماعية لجميع المجموعات
+  if (cmd === ".broadcast" || cmd === ".بث") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!args) {
+      return reply(`📢 أمر البث الجماعي - بوت سلطان
+━━━━━━━━━━━━━━━━
+📋 الاستخدام:
+.broadcast [الرسالة]
+
+مثال:
+.broadcast مرحباً بالجميع من سلطان! 👑
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+    }
+
+    let groups = [];
+    try {
+      const chats = await client.groupFetchAllParticipating();
+      groups = Object.values(chats);
+    } catch {
+      return reply("❌ تعذّر جلب قائمة المجموعات.\n\n🛡️ بوت سلطان");
+    }
+
+    if (!groups.length) return reply("❌ البوت غير موجود في أي مجموعة حالياً.\n\n🛡️ بوت سلطان");
+
+    await reply(`📡 جاري البث لـ ${groups.length} مجموعة...\n⏳ يرجى الانتظار\n\n🛡️ المالك الرسمي والمطور: سلطان`);
+
+    const broadcastMsg = `📢 رسالة من المطور سلطان:
+━━━━━━━━━━━━━━━━
+${args}
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`;
+
+    let sent = 0;
+    let failed = 0;
+    for (const group of groups) {
+      try {
+        await client.sendMessage(group.id, { text: broadcastMsg });
+        sent++;
+        await new Promise((r) => setTimeout(r, 1000));
+      } catch {
+        failed++;
+      }
+    }
+
+    return reply(`✅ اكتمل البث الجماعي!
+━━━━━━━━━━━━━━━━
+📤 تم الإرسال: ${sent} مجموعة
+❌ فشل الإرسال: ${failed} مجموعة
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
   }
 
   // .تنصيب
