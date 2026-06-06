@@ -224,7 +224,7 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
    .منشن | .ارفعني | .اضافه-مطور
    .اخرج | .رستارت | .تنصيب
    .حذف_بوت | .الجروبات
-   .broadcast | .بث | .ban | .طرد | .unban | .رفع_حظر
+   .broadcast | .بث | .ban | .طرد | .unban | .رفع_حظر | .مسح
    (هذه الأوامر للمطور سلطان حصراً)
 
 4️⃣ الترفيه، الألعاب والنسب التفاعلية
@@ -669,6 +669,46 @@ ${list}
       return reply(`❌ فشل رفع الحظر!
 ━━━━━━━━━━━━━━━━
 تأكد من صحة الرقم وأن البوت مشرف
+🛡️ بوت سلطان`);
+    }
+  }
+
+  // .مسح - حذف رسالة بالرد عليها
+  if (cmd === ".مسح" || cmd === ".delete") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+
+    const contextInfo = msg.message?.extendedTextMessage?.contextInfo;
+    const quotedMsgId = contextInfo?.stanzaId;
+    const quotedParticipant = contextInfo?.participant || chatId;
+
+    if (!quotedMsgId) {
+      return reply(`📋 طريقة الاستخدام:
+━━━━━━━━━━━━━━━━
+رُد على الرسالة التي تريد حذفها واكتب:
+.مسح
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+    }
+
+    try {
+      await client.sendMessage(chatId, {
+        delete: {
+          remoteJid: chatId,
+          fromMe: false,
+          id: quotedMsgId,
+          participant: quotedParticipant,
+        },
+      });
+      return reply(`🗑️ تم حذف الرسالة بنجاح!
+━━━━━━━━━━━━━━━━
+✅ الرسالة تم مسحها للجميع
+🛡️ المنفّذ: بوت سلطان
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+    } catch {
+      return reply(`❌ فشل حذف الرسالة!
+━━━━━━━━━━━━━━━━
+تأكد من أن البوت مشرف في المجموعة
 🛡️ بوت سلطان`);
     }
   }
