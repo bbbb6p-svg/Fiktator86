@@ -18,6 +18,12 @@ const botStartTime = Date.now();
 // نظام التحذيرات — { groupId: { memberJid: count } }
 const warnings = {};
 
+// نظام الحماية من الروابط — Set لمعرّفات المجموعات المفعّلة
+const antilinkGroups = new Set();
+
+// عدد مخالفات الروابط — { groupId: { memberJid: count } }
+const linkViolations = {};
+
 // ─── مساعدات ───────────────────────────────────────
 
 function isOwner(jid) {
@@ -38,6 +44,21 @@ function addWarning(groupId, memberJid) {
 
 function resetWarnings(groupId, memberJid) {
   if (warnings[groupId]) warnings[groupId][memberJid] = 0;
+}
+
+function containsLink(text) {
+  return /https?:\/\/|wa\.me\/|chat\.whatsapp\.com\/|bit\.ly|t\.me\/|youtu\.be|www\./i.test(text);
+}
+
+function getLinkViolations(groupId, memberJid) {
+  if (!linkViolations[groupId]) linkViolations[groupId] = {};
+  return linkViolations[groupId][memberJid] || 0;
+}
+
+function addLinkViolation(groupId, memberJid) {
+  if (!linkViolations[groupId]) linkViolations[groupId] = {};
+  linkViolations[groupId][memberJid] = (linkViolations[groupId][memberJid] || 0) + 1;
+  return linkViolations[groupId][memberJid];
 }
 
 function getEconomy(jid) {
@@ -199,6 +220,41 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
     await client.sendMessage(chatId, { text, ...opts }, { quoted: msg });
   };
 
+  // ─── كشف الروابط التلقائي (Antilink) ────────────
+  if (isGroup && antilinkGroups.has(chatId) && !isOwner(senderNumber) && containsLink(messageText)) {
+    const memberNum = senderNumber.split("@")[0];
+
+    try {
+      await client.sendMessage(chatId, {
+        delete: {
+          remoteJid: chatId,
+          fromMe: false,
+          id: msg.key.id,
+          participant: senderNumber,
+        },
+      });
+    } catch (_) {}
+
+    const violations = addLinkViolation(chatId, senderNumber);
+
+    if (violations >= 2) {
+      linkViolations[chatId][senderNumber] = 0;
+      try {
+        await client.groupParticipantsUpdate(chatId, [senderNumber], "remove");
+      } catch (_) {}
+      await client.sendMessage(chatId, {
+        text: `⛔ @${memberNum} تم طردك بسبب تكرار إرسال الروابط!\n\n🛡️ المالك الرسمي والمطور: سلطان`,
+        mentions: [senderNumber],
+      });
+    } else {
+      await client.sendMessage(chatId, {
+        text: `@${memberNum} تم حذف رابطك للمرة الاولى، إن أعدت ذلك فسأقوم بطردك يا إن`,
+        mentions: [senderNumber],
+      });
+    }
+    return;
+  }
+
   // ─── جلب أعضاء المجموعة ──────────────────────────
   const getGroupMembers = async () => {
     if (!isGroup) return [];
@@ -244,7 +300,7 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
    .اخرج | .رستارت | .تنصيب
    .حذف_بوت | .الجروبات
    .broadcast | .بث | .ban | .طرد | .unban | .رفع_حظر
-   .مسح | .تحذير | .تحذيرات | .مسح_تحذير
+   .مسح | .تحذير | .تحذيرات | .مسح_تحذير | .antilink
    (هذه الأوامر للمطور سلطان حصراً)
 
 4️⃣ الترفيه، الألعاب والنسب التفاعلية
@@ -730,6 +786,29 @@ ${list}
 ━━━━━━━━━━━━━━━━
 تأكد من أن البوت مشرف في المجموعة
 🛡️ بوت سلطان`);
+    }
+  }
+
+  // .antilink - تفعيل/تعطيل الحماية من الروابط
+  if (cmd === ".antilink") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!isGroup) return reply("❌ هذا الأمر للمجموعات فقط!\n\n🛡️ بوت سلطان");
+
+    if (antilinkGroups.has(chatId)) {
+      antilinkGroups.delete(chatId);
+      return reply(`🔓 تم تعطيل الحماية من الروابط في هذه المجموعة
+━━━━━━━━━━━━━━━━
+⚠️ الأعضاء الآن يستطيعون إرسال روابط
+🛡️ المالك الرسمي والمطور: سلطان`);
+    } else {
+      antilinkGroups.add(chatId);
+      return reply(`🔒 تم تفعيل الحماية من الروابط!
+━━━━━━━━━━━━━━━━
+✅ أي رابط يُرسَل سيُحذف فوراً
+⚠️ التحذير الأول: حذف الرابط + تنبيه
+🔨 التحذير الثاني: طرد تلقائي
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
     }
   }
 
