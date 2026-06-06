@@ -5,6 +5,7 @@ const {
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   isJidBroadcast,
+  Browsers,
 } = require("@whiskeysockets/baileys");
 
 const { Boom } = require("@hapi/boom");
@@ -30,6 +31,43 @@ httpServer.listen(PORT, () => {
 
 const logger = pino({ level: "silent" });
 
+// ─── كاش بسيط للرسائل (مطلوب من Baileys) ─────────────
+const msgCache = new Map();
+
+function storeMessage(msg) {
+  if (!msg?.key?.id) return;
+  msgCache.set(msg.key.id, msg);
+  // احتفظ بآخر 500 رسالة فقط
+  if (msgCache.size > 500) {
+    const firstKey = msgCache.keys().next().value;
+    msgCache.delete(firstKey);
+  }
+}
+
+// ─── استخراج نص الرسالة مع دعم كل أنواع التغليف ───────
+function extractMessageText(msg) {
+  // فك تغليف ephemeral و viewOnce و document أولاً
+  const m =
+    msg.message?.ephemeralMessage?.message ||
+    msg.message?.viewOnceMessage?.message ||
+    msg.message?.viewOnceMessageV2?.message ||
+    msg.message?.documentWithCaptionMessage?.message ||
+    msg.message;
+
+  if (!m) return "";
+
+  return (
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    m.buttonsResponseMessage?.selectedButtonId ||
+    m.listResponseMessage?.singleSelectReply?.selectedRowId ||
+    m.templateButtonReplyMessage?.selectedId ||
+    ""
+  ).trim();
+}
+
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState("auth_info_baileys");
   const { version, isLatest } = await fetchLatestBaileysVersion();
@@ -45,6 +83,8 @@ async function startBot() {
     version,
     logger,
     printQRInTerminal: false,
+    browser: Browsers.ubuntu("Chrome"),
+    syncFullHistory: false,
     auth: {
       creds: state.creds,
       keys: makeCacheableSignalKeyStore(state.keys, logger),
@@ -52,6 +92,12 @@ async function startBot() {
     msgRetryCounterCache: new Map(),
     generateHighQualityLinkPreview: true,
     shouldIgnoreJid: (jid) => isJidBroadcast(jid),
+    // مطلوب لفك تشفير الرسائل المردود عليها
+    getMessage: async (key) => {
+      const cached = msgCache.get(key.id);
+      if (cached) return cached.message;
+      return { conversation: "" };
+    },
   });
 
   client.ev.on("connection.update", async (update) => {
@@ -96,29 +142,18 @@ async function startBot() {
       if (!msg.message) continue;
       if (msg.key.fromMe) continue;
 
+      // خزّن الرسالة في الكاش
+      storeMessage(msg);
+
       const isGroup = msg.key.remoteJid?.endsWith("@g.us") || false;
       const senderNumber = isGroup
-        ? msg.key.participant || msg.key.remoteJid
+        ? (msg.key.participant || msg.key.remoteJid)
         : msg.key.remoteJid;
 
-      let messageText = "";
-
-      if (msg.message.conversation) {
-        messageText = msg.message.conversation;
-      } else if (msg.message.extendedTextMessage?.text) {
-        messageText = msg.message.extendedTextMessage.text;
-      } else if (msg.message.imageMessage?.caption) {
-        messageText = msg.message.imageMessage.caption;
-      } else if (msg.message.videoMessage?.caption) {
-        messageText = msg.message.videoMessage.caption;
-      } else if (msg.message.buttonsResponseMessage?.selectedButtonId) {
-        messageText = msg.message.buttonsResponseMessage.selectedButtonId;
-      } else if (msg.message.listResponseMessage?.singleSelectReply?.selectedRowId) {
-        messageText = msg.message.listResponseMessage.singleSelectReply.selectedRowId;
-      }
-
-      messageText = messageText.trim();
+      const messageText = extractMessageText(msg);
       if (!messageText) continue;
+
+      console.log(`📨 [${isGroup ? "مجموعة" : "خاص"}] ${senderNumber?.split("@")[0]}: ${messageText}`);
 
       try {
         await handleBotCommands(client, msg, messageText, senderNumber, isGroup);
