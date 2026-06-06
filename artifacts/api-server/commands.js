@@ -248,7 +248,7 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
       });
     } else {
       await client.sendMessage(chatId, {
-        text: `@${memberNum} تم حذف رابطك للمرة الاولى، إن أعدت ذلك فسأقوم بطردك يا إن`,
+        text: `@${memberNum} تم حذف رابطك للمرة الاولى، إن أعدت ذلك فسأقوم بطردك يا فتال!`,
         mentions: [senderNumber],
       });
     }
