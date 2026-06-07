@@ -1,3 +1,15 @@
+// ─── إخماد رسائل Signal الداخلية الصاخبة من Baileys ──
+const _origLog = console.log.bind(console);
+console.log = (...args) => {
+  const s = args[0];
+  if (typeof s === "string" && (
+    s.startsWith("Closing session") ||
+    s.startsWith("Closing open session") ||
+    s.startsWith("SessionEntry")
+  )) return;
+  _origLog(...args);
+};
+
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -79,20 +91,17 @@ function extractText(msg) {
   return cleanUnicode(raw);
 }
 
-// ─── دالة الإرسال المركزية مع fallback مزدوج ─────────
-async function sendText(client, jid, text, quotedMsg) {
-  // محاولة 1: مع اقتباس
-  if (quotedMsg) {
-    try {
-      await client.sendMessage(jid, { text }, { quoted: quotedMsg });
-      return;
-    } catch (_) { /* جرّب بدون quoted */ }
-  }
-  // محاولة 2: بدون اقتباس
+// ─── دالة الإرسال المركزية — مباشر بدون شروط ────────
+async function sendText(client, jid, text, _quotedMsg) {
+  console.log(`📤 محاولة إرسال إلى: ${jid}`);
   try {
     await client.sendMessage(jid, { text });
+    console.log(`✅ تم الإرسال بنجاح إلى: ${jid}`);
   } catch (err) {
-    console.error(`❌ فشل إرسال الرسالة إلى ${jid?.slice(0, 20)}: ${err?.message}`);
+    console.error(`❌ فشل الإرسال إلى ${jid}:`);
+    console.error(`   الرسالة: ${err?.message}`);
+    console.error(`   الكود: ${err?.output?.statusCode || err?.code || "غير معروف"}`);
+    console.error(err?.stack);
   }
 }
 
