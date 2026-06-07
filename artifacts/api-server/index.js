@@ -13,8 +13,9 @@ const pino = require("pino");
 const qrcode = require("qrcode-terminal");
 const http = require("http");
 const { handleBotCommands } = require("./commands");
+const { SubBotManager } = require("./subbot-manager");
 
-// ─── خادم HTTP بسيط لإبقاء المنفذ مفتوحاً ───────────
+// ─── خادم HTTP لإبقاء المنفذ مفتوحاً ────────────────
 const PORT = process.env.PORT || 8080;
 const httpServer = http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
@@ -31,26 +32,31 @@ httpServer.listen(PORT, () => {
 
 const logger = pino({ level: "silent" });
 
-// ─── كاش بسيط للرسائل ────────────────────────────────
+// ─── مدير البوتات الفرعية ────────────────────────────
+const subBotManager = new SubBotManager();
+
+// ─── تنظيف عند إغلاق العملية ─────────────────────────
+process.on("SIGINT", () => { subBotManager.destroy(); process.exit(0); });
+process.on("SIGTERM", () => { subBotManager.destroy(); process.exit(0); });
+
+// ─── كاش الرسائل (مطلوب لـ getMessage) ──────────────
 const msgCache = new Map();
 function storeMessage(msg) {
   if (!msg?.key?.id) return;
   msgCache.set(msg.key.id, msg);
-  if (msgCache.size > 500) {
-    msgCache.delete(msgCache.keys().next().value);
-  }
+  if (msgCache.size > 500) msgCache.delete(msgCache.keys().next().value);
 }
 
 // ─── تنظيف أحرف Unicode غير المرئية ─────────────────
-function cleanText(text) {
+// واتساب يُضيف أحرف مثل RLM (U+200F) في نصوص العربية
+function cleanUnicode(text) {
   return text
     .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF\u00AD\u2060\u180E]/g, "")
     .trim();
 }
 
-// ─── استخراج نص الرسالة من جميع أنواع التغليف ────────
-function extractMessageText(msg) {
-  // فك تغليف ephemeral / viewOnce / document
+// ─── استخراج نص الرسالة (يدعم كل أنواع التغليف) ─────
+function extractText(msg) {
   const inner =
     msg.message?.ephemeralMessage?.message ||
     msg.message?.viewOnceMessage?.message ||
@@ -70,39 +76,35 @@ function extractMessageText(msg) {
     inner.templateButtonReplyMessage?.selectedId ||
     "";
 
-  return cleanText(raw);
+  return cleanUnicode(raw);
 }
 
-// ─── إرسال نص مباشر إلى محادثة ──────────────────────
+// ─── دالة الإرسال المركزية مع fallback مزدوج ─────────
 async function sendText(client, jid, text, quotedMsg) {
-  try {
-    if (quotedMsg) {
-      await client.sendMessage(jid, { text }, { quoted: quotedMsg });
-    } else {
-      await client.sendMessage(jid, { text });
-    }
-    console.log(`✅ أُرسلت رسالة إلى ${jid?.slice(0, 25)}`);
-  } catch (err) {
-    console.error(`❌ فشل sendMessage: ${err?.message}`);
-    // محاولة بديلة بدون quoted
+  // محاولة 1: مع اقتباس
+  if (quotedMsg) {
     try {
-      await client.sendMessage(jid, { text });
-      console.log(`✅ أُرسلت (بديلة) إلى ${jid?.slice(0, 25)}`);
-    } catch (err2) {
-      console.error(`❌ فشل sendMessage (بديلة): ${err2?.message}`);
-    }
+      await client.sendMessage(jid, { text }, { quoted: quotedMsg });
+      return;
+    } catch (_) { /* جرّب بدون quoted */ }
+  }
+  // محاولة 2: بدون اقتباس
+  try {
+    await client.sendMessage(jid, { text });
+  } catch (err) {
+    console.error(`❌ فشل إرسال الرسالة إلى ${jid?.slice(0, 20)}: ${err?.message}`);
   }
 }
 
+// ─── البوت الرئيسي ────────────────────────────────────
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState("auth_info_baileys");
   const { version, isLatest } = await fetchLatestBaileysVersion();
 
-  console.log("\n");
-  console.log("══════════════════════════════════════════════════");
+  console.log("\n══════════════════════════════════════════════════");
   console.log("   🤖  بوت سلطان الشامل - جاري التشغيل...  🤖   ");
   console.log("══════════════════════════════════════════════════");
-  console.log(`   📦 إصدار واتساب: v${version.join(".")} | ${isLatest ? "✅ أحدث نسخة" : "⚠️ تحديث متاح"}`);
+  console.log(`   📦 v${version.join(".")} | ${isLatest ? "✅ أحدث نسخة" : "⚠️ تحديث متاح"}`);
   console.log("══════════════════════════════════════════════════\n");
 
   const client = makeWASocket({
@@ -120,116 +122,86 @@ async function startBot() {
     shouldIgnoreJid: (jid) => isJidBroadcast(jid),
     getMessage: async (key) => {
       const cached = msgCache.get(key.id);
-      if (cached) return cached.message;
-      return { conversation: "" };
+      return cached ? cached.message : { conversation: "" };
     },
   });
 
-  // ─── تحديث الاتصال ────────────────────────────────
-  client.ev.on("connection.update", async (update) => {
-    const { connection, lastDisconnect, qr } = update;
-
+  // ── تحديثات الاتصال ──────────────────────────────
+  client.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
     if (qr) {
-      console.log("\n📲 امسح رمز QR التالي لربط الجهاز بالبوت:\n");
+      console.log("\n📲 امسح رمز QR:\n");
       qrcode.generate(qr, { small: true });
-      console.log("\n⚠️  تعليمات الربط:");
-      console.log("   1️⃣  افتح تطبيق واتساب على هاتفك");
-      console.log("   2️⃣  اذهب إلى الإعدادات > الأجهزة المرتبطة");
-      console.log("   3️⃣  اضغط على 'ربط جهاز' وامسح الكود أعلاه\n");
+      console.log("\n   1️⃣ إعدادات واتساب > الأجهزة المرتبطة > ربط جهاز\n");
     }
-
     if (connection === "close") {
-      const reason = lastDisconnect?.error instanceof Boom
-        ? lastDisconnect.error.output?.statusCode
-        : null;
-      console.log(`⚠️  انقطع الاتصال (سبب: ${reason}) — جاري إعادة الاتصال...`);
-      if (reason !== DisconnectReason.loggedOut) {
-        startBot();
-      } else {
-        console.log("❌ تم تسجيل الخروج — احذف auth_info_baileys وأعد التشغيل.");
-      }
+      const code = lastDisconnect?.error instanceof Boom
+        ? lastDisconnect.error.output?.statusCode : null;
+      console.log(`⚠️ انقطع الاتصال (${code}) — ${code !== DisconnectReason.loggedOut ? "جاري إعادة الاتصال..." : "تسجيل خروج نهائي"}`);
+      if (code !== DisconnectReason.loggedOut) startBot();
     }
-
     if (connection === "open") {
       console.log("\n══════════════════════════════════════════════════");
-      console.log("✅ تم تشغيل بوت سلطان الشامل بنجاح، متصل وجاهز!");
+      console.log("✅ بوت سلطان الشامل متصل وجاهز!");
       console.log("══════════════════════════════════════════════════\n");
     }
   });
 
   client.ev.on("creds.update", saveCreds);
 
-  // ─── معالج الرسائل الرئيسي ────────────────────────
-  client.ev.on("messages.upsert", async (upsert) => {
-    // تأكد أن الحدث من نوع notify
-    if (upsert.type !== "notify") return;
+  // ── معالج الرسائل ────────────────────────────────
+  client.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify") return;
 
-    for (const msg of upsert.messages) {
+    for (const msg of messages) {
       try {
-        // تجاهل الرسائل الفارغة والرسائل الصادرة من البوت نفسه
-        if (!msg.message) continue;
-        if (msg.key.fromMe) continue;
+        if (!msg.message || msg.key.fromMe) continue;
 
-        // خزّن الرسالة في الكاش
         storeMessage(msg);
 
-        // معرّف المحادثة
         const chatId = msg.key.remoteJid;
         if (!chatId) continue;
 
-        // هل هي مجموعة؟
         const isGroup = chatId.endsWith("@g.us");
-
-        // مُرسِل الرسالة
         const senderJid = isGroup
           ? (msg.key.participant || msg.key.remoteJid)
           : msg.key.remoteJid;
 
-        // استخراج النص
-        const messageText = extractMessageText(msg);
-        if (!messageText) continue;
+        const text = extractText(msg);
+        if (!text) continue;
 
-        // سجل كل رسالة واردة
-        const firstCodes = [...messageText.slice(0, 4)]
-          .map((c) => c.charCodeAt(0).toString(16).toUpperCase())
-          .join(",");
-        console.log(`📨 [${isGroup ? "G" : "P"}] ${senderJid?.split("@")[0]}: "${messageText}" codes=[${firstCodes}]`);
+        // سجل تشخيصي
+        const codes = [...text.slice(0, 4)].map((c) => c.charCodeAt(0).toString(16).toUpperCase()).join(",");
+        console.log(`📨 [${isGroup ? "G" : "P"}] ${senderJid.split("@")[0]}: "${text}" [${codes}]`);
 
-        // ─── اختبار مباشر: .بنج ← يرد مباشرةً بدون commands.js ──
-        if (messageText === ".بنج" || messageText === ".ping") {
-          console.log("🏓 اختبار .بنج — جاري الإرسال المباشر...");
+        // لا تتابع ما لم يبدأ بنقطة
+        if (!text.startsWith(".")) continue;
+
+        // اختبار اتصال مباشر — .بنج
+        if (text === ".بنج" || text === ".ping") {
           await sendText(client, chatId, "🏓 بونق! البوت يعمل بكفاءة ✅\n🛡️ بوت سلطان", msg);
           continue;
         }
 
-        // ─── توجيه بقية الأوامر لـ commands.js ──────────────
-        if (messageText.startsWith(".")) {
-          console.log(`🔀 توجيه الأمر "${messageText}" لمعالج الأوامر...`);
-          try {
-            await handleBotCommands(client, msg, messageText, senderJid, isGroup, sendText);
-          } catch (cmdErr) {
-            console.error(`❌ خطأ في الأمر "${messageText}": ${cmdErr?.message}`);
-            console.error(cmdErr?.stack);
-          }
-        }
+        // توجيه للمعالج الرئيسي
+        console.log(`🔀 أمر: "${text}"`);
+        await handleBotCommands(client, msg, text, senderJid, isGroup, sendText, subBotManager);
 
-      } catch (outerErr) {
-        console.error("❌ خطأ خارجي في معالج الرسائل:", outerErr?.message);
-        console.error(outerErr?.stack);
+      } catch (err) {
+        console.error("❌ خطأ في معالج الرسائل:", err?.message);
+        console.error(err?.stack);
       }
     }
   });
 
-  // ─── ترحيب بالأعضاء الجدد ─────────────────────────
+  // ── ترحيب بالأعضاء الجدد ─────────────────────────
   client.ev.on("group-participants.update", async ({ id, participants, action }) => {
-    if (action === "add") {
-      const welcomeMsg = `🎉 أهلاً وسهلاً بك في المجموعة!\n\n👋 مرحباً بعضونا الجديد @${participants[0].split("@")[0]}\n\n🤖 أنا بوت سلطان الشامل، لعرض قائمة الأوامر أرسل:\n.اوامر\n\n🛡️ بوت سلطان الشامل`;
-      try {
-        await client.sendMessage(id, { text: welcomeMsg, mentions: participants });
-      } catch (e) {
-        console.error("❌ فشل رسالة الترحيب:", e?.message);
-      }
-    }
+    if (action !== "add") return;
+    try {
+      await client.sendMessage(id, {
+        text: `🎉 أهلاً وسهلاً @${participants[0].split("@")[0]}!\n\n🤖 أنا بوت سلطان الشامل\nأرسل .اوامر لعرض القائمة\n\n🛡️ بوت سلطان`,
+        mentions: participants,
+      });
+    } catch (_) {}
   });
 
   return client;

@@ -210,7 +210,7 @@ const personalityCommands = {
 //            الدالة الرئيسية: معالجة الأوامر
 // ═══════════════════════════════════════════════════
 
-async function handleBotCommands(client, msg, messageText, senderNumber, isGroup, sendText) {
+async function handleBotCommands(client, msg, messageText, senderNumber, isGroup, sendText, subBotManager) {
   const chatId = msg.key.remoteJid;
 
   // تطبيع النص: إزالة أي أحرف Unicode غير مرئية + مسافات زائدة
@@ -322,8 +322,13 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
    .broadcast | .بث | .ban | .طرد | .unban | .رفع_حظر
    .مسح | .تحذير | .تحذيرات | .مسح_تحذير | .antilink
    .قفل | .فتح | .تغيير_اسم | .تغيير_وصف
-   .رابط | .رابط_جديد
+   .رابط | .رابط_جديد | .جلسات
    (هذه الأوامر للمطور سلطان حصراً)
+
+8️⃣ نظام البوتات الفرعية
+   .سلطان Sultan_86 — تنصيب بوت فرعي (بكود الربط)
+   .حالة — التحقق من حالة بوتك الفرعي
+   .status — نفس .حالة
 
 4️⃣ الترفيه، الألعاب والنسب التفاعلية
    .يومي | .اسبوعي | .شهري | .بروفايل
@@ -1512,6 +1517,125 @@ ${funResponse}
 💍 الزيجات الحالية: ${Math.floor(totalMarriages)}
 ⏱️ وقت التشغيل: ${Math.floor(uptime / 3600)}س ${Math.floor((uptime % 3600) / 60)}د
 ━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+  }
+
+  // ═══════════════════════════════════════════
+  //  🤖  نظام البوتات الفرعية
+  // ═══════════════════════════════════════════
+
+  // .سلطان [كلمة_المرور] — تنصيب بوت فرعي
+  if (cmd === ".سلطان") {
+    if (!subBotManager) return reply("❌ مدير البوتات الفرعية غير متاح\n\n🛡️ بوت سلطان");
+    const { PAIRING_PASSWORD } = require("./subbot-manager");
+
+    if (!args || args.trim() !== PAIRING_PASSWORD) {
+      return reply(`🔐 نظام البوتات الفرعية — بوت سلطان
+━━━━━━━━━━━━━━━━
+❌ كلمة المرور غير صحيحة أو مفقودة
+
+📋 الاستخدام:
+.سلطان ${PAIRING_PASSWORD}
+
+⚠️ كلمة المرور مطلوبة للوصول للنظام
+🛡️ المالك الرسمي والمطور: سلطان`);
+    }
+
+    const senderPhone = senderNumber.split("@")[0];
+
+    // رسالة الانتظار
+    await reply(`⏳ جاري تنصيب بوت للرقم ${senderPhone}...
+━━━━━━━━━━━━━━━━
+🔄 جاري الاتصال بخوادم واتساب
+⏱️ قد يستغرق هذا 10-20 ثانية
+🛡️ بوت سلطان`);
+
+    // استدعاء نظام الربط
+    const result = await subBotManager.pair(senderNumber, client, chatId);
+
+    if (!result.ok) {
+      return reply(`${result.msg}\n\n🛡️ المالك الرسمي والمطور: سلطان`);
+    }
+
+    const pairingMsg = result.pairingCode
+      ? `🔐⤿ نـظـام الـبـوتـات الـفـرعـيـه 𑁍
+⊱⋅ ──────────── ⋅⊰
+📱 — الرقم: ${result.phone}
+🔑 — الكود: ${result.pairingCode}
+⊱⋅ ──────────── ⋅⊰
+📲 خطوات الربط:
+1️⃣ افتح واتساب على هاتفك
+2️⃣ اذهب إلى الأجهزة المرتبطة
+3️⃣ اضغط "ربط جهاز"
+4️⃣ اختر "ربط برقم الهاتف"
+5️⃣ أدخل الكود أعلاه
+⊱⋅ ──────────── ⋅⊰
+⏰ الكود صالح لمدة 60 ثانية
+🛡️ المالك الرسمي والمطور: سلطان`
+      : `✅ البوت الفرعي مسجّل مسبقاً للرقم ${result.phone}
+━━━━━━━━━━━━━━━━
+جاري إعادة الاتصال...
+🛡️ بوت سلطان`;
+
+    return reply(pairingMsg);
+  }
+
+  // .حالة / .status — التحقق من حالة البوت الفرعي
+  if (cmd === ".حالة" || cmd === ".status") {
+    if (!subBotManager) return reply("❌ مدير البوتات الفرعية غير متاح\n\n🛡️ بوت سلطان");
+
+    const info = subBotManager.getStatus(senderNumber);
+    const statusIcon = {
+      "connected": "🟢",
+      "جاري الربط": "🔄",
+      "منقطع": "🔴",
+      "خطأ": "⛔",
+      "تم تسجيل الخروج": "⚪",
+      "غير مُنصَّب": "⭕",
+    }[info.status] || "❓";
+
+    return reply(`📊 حالة البوت الفرعي — نظام سلطان
+━━━━━━━━━━━━━━━━
+📱 الرقم: ${info.phone}
+${statusIcon} الحالة: ${info.status}
+${info.code ? `🔑 كود الربط: ${info.code}` : ""}
+━━━━━━━━━━━━━━━━
+${info.status === "غير مُنصَّب"
+  ? "💡 لتنصيب بوت فرعي أرسل:\n.سلطان Sultan_86"
+  : info.status === "connected"
+    ? "✅ البوت الفرعي يعمل بكفاءة"
+    : info.status === "جاري الربط"
+      ? "⏳ الرجاء إدخال كود الربط في واتساب"
+      : "💡 أرسل .سلطان Sultan_86 لإعادة الربط"
+}
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+  }
+
+  // .جلسات — قائمة كل البوتات الفرعية (للمالك فقط)
+  if (cmd === ".جلسات") {
+    if (!isOwner(senderNumber)) return reply("🚫 هذا الأمر حصري للمطور سلطان فقط!\n\n🛡️ المالك الرسمي والمطور: سلطان");
+    if (!subBotManager) return reply("❌ مدير البوتات الفرعية غير متاح\n\n🛡️ بوت سلطان");
+
+    const sessions = subBotManager.getAllSessions();
+    if (!sessions.length) {
+      return reply(`📋 لا توجد بوتات فرعية نشطة حالياً
+━━━━━━━━━━━━━━━━
+🛡️ المالك الرسمي والمطور: سلطان`);
+    }
+
+    const icons = { connected: "🟢", "جاري الربط": "🔄", "منقطع": "🔴", "خطأ": "⛔" };
+    const list = sessions.map((s) => {
+      const icon = icons[s.status] || "❓";
+      const idle = Math.floor((Date.now() - s.lastActive) / 60000);
+      return `${icon} +${s.phone} — ${s.status} (خمول: ${idle}د)`;
+    }).join("\n");
+
+    return reply(`📊 قائمة البوتات الفرعية — بوت سلطان:
+━━━━━━━━━━━━━━━━
+${list}
+━━━━━━━━━━━━━━━━
+المجموع: ${sessions.length} بوت
 🛡️ المالك الرسمي والمطور: سلطان`);
   }
 
