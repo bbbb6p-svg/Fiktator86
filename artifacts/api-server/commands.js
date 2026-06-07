@@ -224,6 +224,7 @@ async function handleBotCommands(client, msg, messageText, senderNumber, isGroup
   // سجل تشخيصي
   const codes = [...cmd.slice(0, 8)].map((c) => c.charCodeAt(0).toString(16).toUpperCase()).join(",");
   console.log(`🛠️ cmd="${cmd}" codes=[${codes}] args="${args.slice(0,30)}"`);
+  console.log('Command matched:', cmd);
 
   // ─── مساعد الإرسال — يستخدم sendText المركزية ────
   const reply = async (text, opts = {}) => {
@@ -1640,6 +1641,7 @@ ${list}
   }
 
   // أوامر غير معروفة - لا نرد لتجنب الإزعاج
+  console.log('Command matched: NO_MATCH —', cmd);
 }
 
 module.exports = { handleBotCommands };
