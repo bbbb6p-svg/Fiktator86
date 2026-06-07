@@ -152,6 +152,28 @@ async function startBot() {
       console.log("\n══════════════════════════════════════════════════");
       console.log("✅ بوت سلطان الشامل متصل وجاهز!");
       console.log("══════════════════════════════════════════════════\n");
+
+      // ── اختبار النبضات — مؤقت للتشخيص ──────────────
+      const OWNER_JID = "967737116116@s.whatsapp.net";
+      let heartbeatCount = 0;
+      const heartbeatTimer = setInterval(async () => {
+        heartbeatCount++;
+        const now = new Date().toLocaleTimeString("ar-SA");
+        console.log(`💓 إرسال نبضة #${heartbeatCount} إلى المالك...`);
+        try {
+          await client.sendMessage(OWNER_JID, {
+            text: `💓 نبضة #${heartbeatCount} — البوت حي ويعمل\n🕐 الوقت: ${now}\n🛡️ بوت سلطان`,
+          });
+          console.log(`✅ نبضة #${heartbeatCount} أُرسلت بنجاح`);
+        } catch (err) {
+          console.error(`❌ فشل إرسال النبضة #${heartbeatCount}: ${err?.message}`);
+        }
+      }, 30000);
+
+      // إيقاف النبضات عند انقطاع الاتصال
+      client.ev.on("connection.update", ({ connection: c }) => {
+        if (c === "close") clearInterval(heartbeatTimer);
+      });
     }
   });
 
