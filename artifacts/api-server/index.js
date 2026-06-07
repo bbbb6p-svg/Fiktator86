@@ -149,6 +149,8 @@ async function startBot() {
   client.ev.on("creds.update", saveCreds);
 
   // ── معالج الرسائل ────────────────────────────────
+  console.log("🎧 Listening for messages... | المعالج نشط ويستمع للرسائل");
+
   client.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
 
